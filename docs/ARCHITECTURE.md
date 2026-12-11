@@ -6,6 +6,8 @@
 >
 > Dokumen pendukung: `RESEARCH.md` (riset repo), `MVP_ANALYSIS.md` (analisis Hermes/OMA dan biaya video), `report/` (laporan PDF untuk manajemen)
 >
+> **Status implementasi & ceklis: [`PROGRESS.md`](PROGRESS.md)** — selalu perbarui file itu setiap ada bagian yang selesai.
+>
 > **Label:** **[MVP]** = dibangun sebelum pilot (±7 minggu, satu developer) · **[Nanti]** = ditunda sampai pilot berjalan atau kebutuhan menuntut. Bagian tanpa label termasuk [MVP].
 >
 > **Cakupan MVP (pilot):** pipeline **lead** (nilai utama untuk sales), konten **feed/carousel**, approval lewat **Telegram**, dashboard minimal (Login, Approvals, Leads), biaya lewat perintah `/cost` di Telegram. **Pilot konten berjalan lebih dulu; pilot lead menunggu app review Meta** (bagian 11–12). **Video Reels dan semua komponennya adalah [Nanti] (Fase 5)**: dijadwalkan ulang setelah pilot berjalan, bukan dibatalkan.
@@ -932,6 +934,8 @@ ara-sales-agent/
 ```
 
 ## 11. Tahapan implementasi
+
+> Ceklis rinci per komponen ada di [`PROGRESS.md`](PROGRESS.md). Fase 0 sedang berjalan.
 
 Asumsi: **satu developer**. Lead dibangun lebih dulu karena itu nilai utama untuk sales. Tapi pesan dari customer sungguhan butuh **app review Meta** (12), jadi **pilot konten berjalan lebih dulu** sementara review diproses. Video dipindah ke Fase 5.
 

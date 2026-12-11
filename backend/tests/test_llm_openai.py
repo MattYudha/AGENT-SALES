@@ -81,9 +81,21 @@ def test_lead_reply_cannot_use_deepseek(ds, as_role):
 
 
 @pytest.mark.skipif(os.environ.get("ARA_LIVE_KENARI") != "1", reason="set ARA_LIVE_KENARI=1")
-def test_live_kenari(ds, as_role):
+def test_live_kenari(ds, as_role, db):
+    """Model diatur lewat ARA_KENARI_MODEL (default deepseek-v4-1-flash). Hanya data dummy."""
+    model = os.environ.get("ARA_KENARI_MODEL", MODEL)
+    if model != MODEL:  # tarif sementara yang sama untuk model uji lain
+        for unit, price in [("input_token", "0.15"), ("cache_read", "0.003"), ("output_token", "0.60")]:
+            db.execute("INSERT INTO price_rates (service, model, unit, unit_basis, price_usd, effective_from) "
+                       "VALUES ('deepseek', %s, %s, 'per_1m', %s, now() - interval '1 day')", (model, unit, price))
     key = (Path(__file__).resolve().parents[2] / "infra/secrets/kenari_api_key").read_text().strip()
     client = openai.OpenAI(api_key=key, base_url="https://kenari.id/v1")
-    out = call_openai_compatible(as_role("app_costgw"), client, WRITER, system="Jawab satu kata.",
-                                 messages=[{"role": "user", "content": "Ibu kota Indonesia?"}])
-    print(f"\nLIVE kenari: {out.text!r} usage={out.usage} biaya=${out.cost_usd}")
+    agent = AgentConfig(role="penulis", model=model, max_tokens=1500, priority="P1", provider="deepseek")
+    c = as_role("app_costgw")
+    out = call_openai_compatible(c, client, agent, system="Kamu copywriter. Jawab singkat.",
+                                 messages=[{"role": "user", "content": "Tulis 1 kalimat caption Instagram untuk "
+                                            "jasa pembuatan website ARA Technology."}])
+    row = c.execute("SELECT input_tokens, output_tokens, cost_usd, cost_idr FROM usage_events WHERE id=%s",
+                    (out.usage_event_id,)).fetchone()
+    print(f"\nLIVE kenari [{model}]: {out.text!r}\n  usage in/out={row[0]}/{row[1]} biaya=${row[2]} = Rp {row[3]}")
+    assert out.text.strip()

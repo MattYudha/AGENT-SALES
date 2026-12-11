@@ -3,7 +3,8 @@
 Multi-agent untuk tim sales ARA Technology: balasan lead Instagram (DM & komentar) dan konten feed/carousel,
 dengan **persetujuan manusia wajib** sebelum apa pun terkirim, kontrol lewat Telegram, dan pengendalian biaya AI per rupiah.
 
-- Arsitektur: [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) (v1.8 final)
+- Arsitektur (panduan kerja): [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) (v1.8 final)
+- **Progres & ceklis implementasi: [`docs/PROGRESS.md`](docs/PROGRESS.md)** ← mulai dari sini saat melanjutkan
 - Deploy staging Railway: [`docs/DEPLOY_RAILWAY.md`](docs/DEPLOY_RAILWAY.md)
 
 ## Struktur
