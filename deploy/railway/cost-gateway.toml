@@ -1,0 +1,17 @@
+# Railway config-as-code untuk service "cost-gateway".
+# Di dashboard Railway: Service → Settings → Config-as-code → path: deploy/railway/cost-gateway.toml
+# JANGAN buat public domain untuk service ini (internal saja, lewat private networking).
+
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "backend/Dockerfile"
+watchPatterns = ["backend/**", "packages/**"]
+
+[deploy]
+# migrasi + user login DB dijalankan sebelum versi baru menerima traffic
+preDeployCommand = ["python -m app.db.bootstrap"]
+startCommand = "uvicorn app.cost_gateway.main:app --host :: --port ${PORT:-8100}"
+healthcheckPath = "/health"
+healthcheckTimeout = 60
+restartPolicyType = "ON_FAILURE"
+restartPolicyMaxRetries = 5

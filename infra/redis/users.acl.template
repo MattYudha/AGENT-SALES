@@ -1,0 +1,27 @@
+# users.acl.template — ACL Redis per container (ARCHITECTURE.md 8.3)
+# Dirender menjadi users.acl oleh infra/scripts/render_redis_acl.py (password dari infra/secrets).
+# users.acl hasil render TIDAK di-commit.
+#
+# Catatan nama key:
+#   meta_events      stream event webhook Meta (JSON)
+#   notifications    stream notifikasi ke Telegram
+#   lead_debounce    ZSET debounce per lead
+#   arq:*            antrean arq (serializer JSON)
+
+user default off
+
+# webhook-receiver (publik): HANYA XADD ke meta_events
+user webhook on >{redis_password_webhook} resetkeys ~meta_events resetchannels -@all +xadd +ping +hello +auth
+
+# worker + scheduler: konsumer meta_events, antrean arq, debounce, kirim notifikasi
+user worker on >{redis_password_worker} resetkeys ~meta_events ~notifications ~lead_debounce ~arq:* resetchannels -@all +@read +@write +@stream +@sortedset +@list +@hash +@string +@keyspace +@scripting +@connection +@transaction -@dangerous
+
+# api: enqueue job arq, pub/sub SSE, kirim notifikasi
+user api on >{redis_password_api} resetkeys ~arq:* ~notifications resetchannels &sse:* -@all +@read +@write +@stream +@list +@hash +@sortedset +@string +@pubsub +@connection +@transaction +@scripting -@dangerous
+
+# cost-gateway, ig-gateway: hanya kirim notifikasi (+ key milik sendiri)
+user costgw on >{redis_password_costgw} resetkeys ~notifications ~costgw:* resetchannels -@all +xadd +@read +@string +@hash +@connection
+user iggw on >{redis_password_iggw} resetkeys ~notifications ~iggw:* resetchannels -@all +xadd +@read +@string +@hash +@connection
+
+# telegram-bot: hanya membaca stream notifications (consumer group)
+user telegram on >{redis_password_telegram} resetkeys ~notifications resetchannels -@all +xreadgroup +xack +xgroup +xinfo +xpending +xclaim +xautoclaim +ping +hello +auth

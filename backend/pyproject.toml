@@ -1,0 +1,29 @@
+[project]
+name = "ara-backend"
+version = "0.1.0"
+description = "Backend ARA Sales Agent: api, worker, cost-gateway, ig-gateway, webhook-receiver, telegram-bot"
+requires-python = ">=3.11"
+dependencies = [
+    "ara-common",
+    "psycopg[binary]>=3.2",
+    "anthropic>=2.20",
+    "openai>=3.60",
+    "fastapi>=0.160",
+    "uvicorn[standard]>=0.30",
+    "redis>=5",
+    "tzdata",
+]
+
+[project.optional-dependencies]
+test = ["pytest>=8", "httpx"]
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.packages.find]
+include = ["app*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]

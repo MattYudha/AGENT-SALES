@@ -1,0 +1,25 @@
+# secrets — JANGAN pernah di-commit
+infra/secrets/*
+!infra/secrets/README.md
+!infra/secrets/.gitkeep
+.env
+*.env
+!.env.example
+
+# python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+*.egg-info/
+build/
+dist/
+
+# node
+node_modules/
+.next/
+
+# local
+.tmp/
+*.log
+infra/redis/users.acl

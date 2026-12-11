@@ -1,0 +1,13 @@
+# Railway config-as-code untuk service "webhook-receiver" (satu-satunya service backend dengan public domain).
+# Path: deploy/railway/webhook-receiver.toml. Custom domain: hooks.agentsales.aratechnology.id
+
+[build]
+builder = "DOCKERFILE"
+dockerfilePath = "backend/Dockerfile"
+watchPatterns = ["backend/app/webhook_receiver/**", "backend/app/core/**"]
+
+[deploy]
+startCommand = "uvicorn app.webhook_receiver.main:app --host 0.0.0.0 --port ${PORT:-8080} --proxy-headers"
+healthcheckPath = "/health"
+restartPolicyType = "ON_FAILURE"
+restartPolicyMaxRetries = 5

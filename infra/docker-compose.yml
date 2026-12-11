@@ -1,0 +1,151 @@
+# docker-compose.yml — ARA Sales Agent (ARCHITECTURE.md v1.8 bagian 9)
+#
+# Profil:
+#   (default)  infrastruktur: caddy, postgres, redis, minio
+#   app        service aplikasi (dinyalakan bertahap selama Fase 0–2)
+#
+#   docker compose up -d                 # infrastruktur
+#   docker compose --profile app up -d   # + aplikasi
+#
+# Aturan: setiap secret di-mount HANYA ke container pemiliknya. Hanya caddy yang punya port,
+# dan itu pun hanya di 127.0.0.1 (CloudPanel memegang 80/443 dan TLS).
+
+name: ara-sales-agent
+
+x-backend: &backend
+  build:
+    context: ..
+    dockerfile: backend/Dockerfile
+  restart: unless-stopped
+  networks: [internal]
+  profiles: [app]
+
+services:
+  # ---------------------------------------------------------------- infrastruktur
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    # hanya di localhost: nginx CloudPanel (TLS) meneruskan ke sini. Tidak ada port publik dari compose.
+    ports: ["127.0.0.1:8088:80"]
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    networks: [internal]
+
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ara
+      POSTGRES_USER: migrator
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_password_migrator
+    secrets: [db_password_migrator]
+    volumes: [pg_data:/var/lib/postgresql/data]
+    networks: [internal]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U migrator -d ara"]
+      interval: 10s
+
+  redis:
+    image: redis:7
+    restart: unless-stopped
+    # ACL per container; file dibuat dari secrets oleh infra/scripts/render_redis_acl.py
+    command: ["redis-server", "--aclfile", "/etc/redis/users.acl", "--appendonly", "yes"]
+    volumes:
+      - ./redis/users.acl:/etc/redis/users.acl:ro
+      - redis_data:/data
+    networks: [internal]
+
+  minio:
+    image: minio/minio:latest
+    restart: unless-stopped
+    command: ["server", "/data"]
+    environment:
+      MINIO_ROOT_USER_FILE: /run/secrets/minio_root_user
+      MINIO_ROOT_PASSWORD_FILE: /run/secrets/minio_root_password
+      # presigned URL ditandatangani untuk host publik ini
+      MINIO_SERVER_URL: https://media.agentsales.aratechnology.id
+    secrets: [minio_root_user, minio_root_password]
+    volumes: [minio_data:/data]
+    networks: [internal]
+
+  # ---------------------------------------------------------------- aplikasi (profil app)
+  api:
+    <<: *backend
+    command: ["uvicorn", "app.api.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    secrets: [db_password_app_api, redis_password_api, jwt_signing_key, payload_hmac_key]
+
+  webhook-receiver:
+    <<: *backend
+    command: ["uvicorn", "app.webhook_receiver.main:app", "--host", "0.0.0.0", "--port", "8080"]
+    # tanpa akses database; hanya app secret Meta + user Redis yang cuma boleh XADD meta_events
+    secrets: [meta_app_secret, meta_verify_token, redis_password_webhook]
+
+  worker:
+    <<: *backend
+    command: ["arq", "app.worker.main.WorkerSettings"]
+    secrets: [db_password_app_worker, redis_password_worker, payload_hmac_key]
+
+  scheduler:
+    <<: *backend
+    command: ["python", "-m", "app.scheduler.main"]
+    secrets: [db_password_app_worker, db_password_app_retention, redis_password_worker]
+
+  cost-gateway:
+    <<: *backend
+    command: ["uvicorn", "app.cost_gateway.main:app", "--host", "0.0.0.0", "--port", "8100"]
+    secrets: [db_password_app_costgw, redis_password_costgw, anthropic_api_key, deepseek_api_key]
+
+  ig-gateway:
+    <<: *backend
+    command: ["uvicorn", "app.ig_gateway.main:app", "--host", "0.0.0.0", "--port", "8200"]
+    secrets: [db_password_app_iggw, redis_password_iggw, ig_fernet_keys, payload_hmac_key]
+
+  telegram-bot:
+    <<: *backend
+    command: ["python", "-m", "app.telegram_bot.main"]
+    # tanpa akses database; keputusan dikirim ke api dengan token service
+    secrets: [telegram_bot_token, redis_password_telegram, service_token_telegram]
+
+  web:
+    build:
+      context: ../web
+    restart: unless-stopped
+    networks: [internal]
+    profiles: [app]
+
+networks:
+  internal: {}
+
+volumes:
+  caddy_data: {}
+  caddy_config: {}
+  pg_data: {}
+  redis_data: {}
+  minio_data: {}
+
+secrets:
+  db_password_migrator:      {file: ./secrets/db_password_migrator}
+  db_password_app_api:       {file: ./secrets/db_password_app_api}
+  db_password_app_worker:    {file: ./secrets/db_password_app_worker}
+  db_password_app_costgw:    {file: ./secrets/db_password_app_costgw}
+  db_password_app_iggw:      {file: ./secrets/db_password_app_iggw}
+  db_password_app_retention: {file: ./secrets/db_password_app_retention}
+  redis_password_api:        {file: ./secrets/redis_password_api}
+  redis_password_webhook:    {file: ./secrets/redis_password_webhook}
+  redis_password_worker:     {file: ./secrets/redis_password_worker}
+  redis_password_costgw:     {file: ./secrets/redis_password_costgw}
+  redis_password_iggw:       {file: ./secrets/redis_password_iggw}
+  redis_password_telegram:   {file: ./secrets/redis_password_telegram}
+  minio_root_user:           {file: ./secrets/minio_root_user}
+  minio_root_password:       {file: ./secrets/minio_root_password}
+  anthropic_api_key:         {file: ./secrets/anthropic_api_key}
+  deepseek_api_key:          {file: ./secrets/deepseek_api_key}
+  meta_app_secret:           {file: ./secrets/meta_app_secret}
+  meta_verify_token:         {file: ./secrets/meta_verify_token}
+  ig_fernet_keys:            {file: ./secrets/ig_fernet_keys}
+  payload_hmac_key:          {file: ./secrets/payload_hmac_key}
+  jwt_signing_key:           {file: ./secrets/jwt_signing_key}
+  telegram_bot_token:        {file: ./secrets/telegram_bot_token}
+  service_token_telegram:    {file: ./secrets/service_token_telegram}

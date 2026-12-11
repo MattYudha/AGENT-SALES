@@ -1,0 +1,66 @@
+# Caddyfile — routing tiga host publik (ARCHITECTURE.md 8.1, 9)
+#
+# Di server cloud panel, port 80/443 dipegang nginx CloudPanel. CloudPanel menangani TLS
+# (Let's Encrypt) untuk ketiga subdomain dan meneruskan SEMUA request ke Caddy ini di
+# 127.0.0.1:8088 (HTTP). Caddy tetap menjadi satu-satunya tempat aturan routing dan filter path.
+# ig-gateway dan cost-gateway SENGAJA tidak punya route di sini.
+
+{
+	auto_https off
+	servers {
+		# percaya header X-Forwarded-* hanya dari proxy CloudPanel di host
+		trusted_proxies static private_ranges
+	}
+}
+
+# ---------------------------------------------------------------- dashboard + halaman publik
+http://agentsales.aratechnology.id:80 {
+	encode zstd gzip
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
+	# API (dipanggil lewat BFF Next.js dan oleh telegram-bot di jaringan internal)
+	handle /api/* {
+		reverse_proxy api:8000
+	}
+	# /privacy, /data-deletion, /oauth/ig, dan dashboard dilayani Next.js
+	handle {
+		reverse_proxy web:3000
+	}
+}
+
+# ---------------------------------------------------------------- webhook Meta saja
+http://hooks.agentsales.aratechnology.id:80 {
+	@meta path /webhooks/meta
+	handle @meta {
+		request_body {
+			max_size 1MB
+		}
+		reverse_proxy webhook-receiver:8080
+	}
+	handle {
+		respond 404
+	}
+}
+
+# ---------------------------------------------------------------- media: hanya GET/HEAD dengan presigned URL
+http://media.agentsales.aratechnology.id:80 {
+	@presigned {
+		method GET HEAD
+		query X-Amz-Signature=*
+	}
+	handle @presigned {
+		reverse_proxy minio:9000
+	}
+	handle {
+		respond 403
+	}
+}
+
+# host lain (termasuk akses langsung via IP) ditolak
+http://:80 {
+	respond 404
+}
